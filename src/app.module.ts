@@ -8,9 +8,11 @@ import { CategoryModule } from './modules/category/category.module.js';
 import { ConfigModule } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
+import { SharedAuthModule } from './common/module/auth.module.js';
+import { CloudModule } from './common/module/cloud.module.js';
 
 @Module({
-  imports: [
+  imports: [CloudModule,
     ConfigModule.forRoot({
       envFilePath: ['.env.development', '.env.production'],
       isGlobal: true
@@ -32,6 +34,7 @@ import { Connection } from 'mongoose';
 
 
 
+    SharedAuthModule,
     AuthenticationModule, UserModule, ProductModule, CategoryModule],
   controllers: [AppController],
   providers: [AppService],

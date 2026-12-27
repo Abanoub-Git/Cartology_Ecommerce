@@ -1,11 +1,15 @@
-import { Module } from "@nestjs/common";
-import { userService } from "./user.service.js";
-import { UserController } from "./user.controller.js";
+import { MiddlewareConsumer, Module } from '@nestjs/common';
+import { UserController } from './user.controller.js';
+import { userService } from './user.service.js';
+import { CloudModule } from '../../common/module/cloud.module.js';
 
 @Module({
-    imports: [],
-    exports: [],
-    controllers: [UserController],
-    providers: [userService]
+  imports: [CloudModule],
+  controllers: [UserController],
+  providers: [userService],
 })
-export class UserModule { }
+export class UserModule {
+  configure(consumer: MiddlewareConsumer) {
+    // consumer.apply(AuthMiddleware).forRoutes(UserController); //old middleware
+  }
+}

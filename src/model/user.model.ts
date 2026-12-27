@@ -4,16 +4,29 @@ import { GenderEnum, ProviderEnum, RoleEnum, UserStatusEnum } from "../common/en
 import { HydratedDocument } from "mongoose";
 import { SecurityModule } from "../common/module/security.module.js";
 import { SecurityService } from "../common/module/security.service.js";
+import { LanguageEnum } from "../common/enum/security.enum.js";
 
 @Schema({
     timestamps: true,
     autoIndex: true,
-    toObject: { virtuals: true },
-    toJSON: { virtuals: true },
+    toObject: {
+        virtuals: true,
+        transform: (_doc, ret: Record<string, any>) => {
+            delete ret.password;
+            delete ret.__v;
+            return ret;
+        },
+    },
+    toJSON: {
+        virtuals: true,
+        transform: (_doc, ret: Record<string, any>) => {
+            delete ret.password;
+            delete ret.__v;
+            return ret;
+        },
+    },
     strictQuery: true
 })
-
-@Schema({ timestamps: true })
 export class User implements IUser {
     @Prop({
         type: String,
@@ -66,6 +79,14 @@ export class User implements IUser {
         default: ProviderEnum.SYSTEM,
     })
     provider: ProviderEnum;
+
+
+    @Prop({
+        type: Number,
+        enum: LanguageEnum,
+    })
+    lang: LanguageEnum | undefined;
+
 
     @Prop({ type: String })
     phone?: string | undefined;
@@ -123,51 +144,78 @@ export const UserModel = MongooseModule.forFeatureAsync([//tsgel alschema gowa D
             const schema = userSchema
 
             userSchema.pre(["findOne", "find", "countDocuments"], function () {
-                const query = this.getFilter()
-                console.log({ query });
-                if (query.paranoid != false) {
-                    this.setQuery({ ...query, status: { $ne: UserStatusEnum.ARCHIVE } })
+                const query = this.getFilter();
+                if (query.paranoid !== false && query.status === undefined) {
+                    this.setQuery({
+                        ...query,
+                        status: { $nin: [UserStatusEnum.ARCHIVE, UserStatusEnum.DELETED] },
+                    });
                 }
-                console.log(this.getFilter());
-            })
+            });
 
             userSchema.pre(["updateOne", "updateMany", "findOneAndUpdate"], function () {
-                const query = this.getFilter()
-                const update = this.getUpdate() as HUser
-                console.log({ query, update });
-                if (update.status != undefined) {
-                    if (update.status == UserStatusEnum.ACTIVE) {
-                        this.setQuery({ ...query, status: UserStatusEnum.ARCHIVE })
+                const query = this.getFilter();
+                const update = (this.getUpdate() ?? {}) as Record<string, any>;
+                const nextStatus: UserStatusEnum | undefined =
+                    update.status ?? update.$set?.status;
+
+                if (nextStatus !== undefined) {
+                    if (update.$set) {
+                        update.$set.changeStatusAt = new Date();
+                    } else {
+                        update.changeStatusAt = new Date();
                     }
-                    if (update.status == UserStatusEnum.ARCHIVE) {
-                        this.setQuery({ ...query, status: UserStatusEnum.ACTIVE })
-                    }
-                    this.setUpdate({ ...update, changeStatusAt: new Date() })
-                    console.log({ query: this.getFilter(), update: this.getUpdate() });
-                } else {
-                    if (query.paranoid != false) {
-                        this.setQuery({ ...query, status: { $ne: UserStatusEnum.ARCHIVE } })
-                    }
+                    this.setUpdate(update);
                 }
 
-            })
+                if (query.paranoid !== false && query.status === undefined) {
+                    this.setQuery({
+                        ...query,
+                        status: { $nin: [UserStatusEnum.ARCHIVE, UserStatusEnum.DELETED] },
+                    });
+                }
+            });
+
+            userSchema.pre("aggregate", function () {
+                const options = (this as { options?: { paranoid?: boolean } }).options;
+                if (options?.paranoid === false) {
+                    return;
+                }
+                const pipeline = this.pipeline();
+                const hasStatusMatch = pipeline.some(
+                    (stage) =>
+                        "$match" in stage &&
+                        stage.$match !== null &&
+                        typeof stage.$match === "object" &&
+                        "status" in stage.$match,
+                );
+                if (!hasStatusMatch) {
+                    pipeline.unshift({
+                        $match: {
+                            status: { $nin: [UserStatusEnum.ARCHIVE, UserStatusEnum.DELETED] },
+                        },
+                    });
+                }
+            });
 
             userSchema.pre(["deleteOne", "deleteMany", "findOneAndDelete"], function () {
-                const query = this.getFilter()
-                if (query._force != true) {
-                    this.setQuery({ ...query, status: UserStatusEnum.ARCHIVE })
+                const query = this.getFilter();
+                if (query._force !== true && query.status === undefined) {
+                    this.setQuery({
+                        ...query,
+                        status: { $in: [UserStatusEnum.ARCHIVE, UserStatusEnum.DELETED] },
+                    });
                 }
-            })
-
+            });
 
             userSchema.pre("save", async function (this: HUser & { wasNew: boolean }) {
-                if (this.isModified("password")) {
-                    this.password = await securityService.hash(this.password)
+                if (this.isModified("password") && this.password) {
+                    this.password = await securityService.hash(this.password);
                 }
-                if (this.isModified("phone")) {
-                    this.phone = await securityService.encryption(this.phone as string)
+                if (this.isModified("phone") && this.phone) {
+                    this.phone = await securityService.encryption(this.phone);
                 }
-            })
+            });
             return schema;
         },
     }

@@ -1,3 +1,4 @@
+import { LanguageEnum } from "../enum/security.enum.js";
 import { GenderEnum, ProviderEnum, RoleEnum, UserStatusEnum } from "../enum/user.enum.js";
 
 export interface IUser {
@@ -10,6 +11,7 @@ export interface IUser {
   password: string;
   gender: GenderEnum;
   role: RoleEnum;
+  lang?: LanguageEnum;
   provider: ProviderEnum;
   phone?: string;
   DOB?: Date;

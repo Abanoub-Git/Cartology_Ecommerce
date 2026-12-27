@@ -1,6 +1,8 @@
 import { Type } from 'class-transformer';
-import { IsEmail, IsNotEmpty, IsNumber, IsOptional, IsPhoneNumber, IsPositive, IsStrongPassword, Length, Max, Min, ValidateIf, } from 'class-validator';
-import { CompareConstraint, IsMatch } from '../../../common/decorators/match.decorator.js';
+import { IsEmail, IsNotEmpty, IsNumber, IsOptional, IsPhoneNumber, IsPositive, IsString, IsStrongPassword, Length, Matches, Max, Min, ValidateIf } from 'class-validator';
+import { IsMatch } from '../../../common/decorators/match.decorator.js';
+
+
 
 
 
@@ -19,12 +21,37 @@ export class SignupQueryDto {
 }
 
 
-export class LoginDto {
+export class ResendConfirmEmailDto{
     @IsEmail()
-    email: string;
+    email:string
+}
 
+export class ConfirmEmailDto extends ResendConfirmEmailDto {
+    @Matches(/^\d{6}$/)
+    otp: string;
+}
+
+
+export class LoginDto extends ResendConfirmEmailDto {
     @IsStrongPassword({ minUppercase: 1 }, { message: "password not strong enough!" })
     password: string;
+
+    @IsString()
+    @IsOptional()
+    fcm?: string;
+}
+
+export class ForgotPasswordDto extends ResendConfirmEmailDto {}
+
+export class VerifyForgotPasswordDto extends ConfirmEmailDto {}
+
+export class ResetPasswordDto extends ConfirmEmailDto {
+    @IsStrongPassword({ minUppercase: 1 }, { message: "password not strong enough!" })
+    password: string;
+
+    @ValidateIf((value) => Boolean(value.password))
+    @IsMatch("password", { message: "pass not the same as confirm pass" })
+    confirmPassword: string;
 }
 
 
